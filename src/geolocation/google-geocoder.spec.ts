@@ -36,7 +36,7 @@ describe('GoogleGeocoder', () => {
     await geocoder.geocode('Av. Sarmiento 1234, Resistencia, Chaco, Argentina');
     const url = new URL(fetchMock.mock.calls[0][0]);
     expect(url.searchParams.get('components')).toBe('country:AR');
-    expect(url.searchParams.get('bounds')).toBe('-27.62,-59.15|-27.3,-58.65');
+    expect(url.searchParams.get('bounds')).toBe('-27.62,-59.6|-26.85,-58.62');
     expect(url.searchParams.get('key')).toBe('clave');
   });
 

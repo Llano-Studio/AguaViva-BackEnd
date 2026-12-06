@@ -98,6 +98,48 @@ describe('runGeocodeBatch', () => {
     });
   });
 
+  it('un link fuera de la zona no se usa: se intenta por dirección en una sola fila', async () => {
+    const { prisma, geocoder } = setup([
+      { status: 'OK', point: { lat: -27.45, lng: -58.98 }, precision: 'EXACT' },
+    ]);
+    const { rows } = await runGeocodeBatch(
+      prisma,
+      geocoder,
+      area,
+      [
+        candidate({
+          location_text: 'https://www.google.com/maps/@-34.60,-58.38,17z',
+        }),
+      ],
+      opts,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      outcome: 'SAVED',
+      source: 'GOOGLE_GEOCODING',
+    });
+    expect(rows[0].detail).toContain('link de Maps fuera de la zona');
+  });
+
+  it('sin localidad el resultado queda aproximado y no se guarda', async () => {
+    const { prisma, updateMany, geocoder } = setup([
+      { status: 'OK', point: { lat: -27.45, lng: -58.98 }, precision: 'EXACT' },
+    ]);
+    const { rows } = await runGeocodeBatch(
+      prisma,
+      geocoder,
+      area,
+      [candidate({ locality: null, province: null })],
+      opts,
+    );
+    expect(rows[0]).toMatchObject({
+      outcome: 'APPROXIMATE_SKIPPED',
+      precision: 'APPROXIMATE',
+    });
+    expect(rows[0].detail).toContain('sin localidad');
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
   it('en modo prueba no guarda nada', async () => {
     const { prisma, updateMany, geocoder } = setup([
       { status: 'OK', point: { lat: -27.45, lng: -58.98 }, precision: 'EXACT' },

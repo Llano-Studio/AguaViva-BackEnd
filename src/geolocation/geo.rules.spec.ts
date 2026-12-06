@@ -14,10 +14,10 @@ describe('geo.rules', () => {
 
   it('lee la zona por defecto y rechaza una mal escrita', () => {
     expect(area).toEqual({
-      west: -59.15,
+      west: -59.6,
       south: -27.62,
-      east: -58.65,
-      north: -27.3,
+      east: -58.62,
+      north: -26.85,
     });
     expect(() => readServiceArea('-58,-27,-59,-28')).toThrow();
     expect(() => readServiceArea('a,b,c,d')).toThrow();
@@ -26,6 +26,10 @@ describe('geo.rules', () => {
   it('distingue puntos dentro y fuera de la zona', () => {
     expect(isInsideArea({ lat: -27.4512, lng: -58.9867 }, area)).toBe(true); // Resistencia
     expect(isInsideArea({ lat: -27.4692, lng: -58.8341 }, area)).toBe(true); // Corrientes
+    expect(isInsideArea({ lat: -27.21, lng: -59.29 }, area)).toBe(true); // Makallé
+    expect(isInsideArea({ lat: -26.93, lng: -59.52 }, area)).toBe(true); // Colonia Elisa
+    expect(isInsideArea({ lat: -27.04, lng: -58.7 }, area)).toBe(true); // La Leonesa
+    expect(isInsideArea({ lat: -54.81, lng: -68.31 }, area)).toBe(false); // Ushuaia
     expect(isInsideArea({ lat: -34.6037, lng: -58.3816 }, area)).toBe(false); // Buenos Aires
     expect(isInsideArea({ lat: -58.9867, lng: -27.4512 }, area)).toBe(false); // invertidas
   });
