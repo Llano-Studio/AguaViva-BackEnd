@@ -40,8 +40,12 @@ export interface ServiceArea {
   north: number;
 }
 
-/** Gran Resistencia (Puerto Tirol, Fontana, Barranqueras, Vilelas) y Corrientes. */
-export const DEFAULT_SERVICE_AREA = '-59.15,-27.62,-58.65,-27.30';
+/**
+ * Gran Resistencia (Puerto Tirol, Fontana, Barranqueras, Vilelas), Corrientes y
+ * los pueblos donde también se reparte: Colonia Benítez, Margarita Belén,
+ * Makallé, Colonia Elisa y La Leonesa.
+ */
+export const DEFAULT_SERVICE_AREA = '-59.60,-27.62,-58.62,-26.85';
 
 export function readServiceArea(raw?: string | null): ServiceArea {
   const parts = (raw?.trim() || DEFAULT_SERVICE_AREA).split(',').map(Number);

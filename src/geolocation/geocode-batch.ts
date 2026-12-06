@@ -22,6 +22,10 @@ export interface GeocodeCandidate {
   location_text?: string | null;
 }
 
+/** Sin localidad, Google puede encontrar la misma calle en otro pueblo. */
+const NO_LOCALITY_NOTE =
+  'sin localidad: se marca aproximado para revisar en el mapa';
+
 export type BatchOutcome =
   | 'SAVED'
   | 'FOUND_NOT_SAVED'
@@ -128,35 +132,28 @@ export async function runGeocodeBatch(
       candidate.location_text,
       resolveLink,
     );
+    if (fromLink && isInsideArea(fromLink, area)) {
+      const outcome = await save(
+        prisma,
+        candidate.person_id,
+        fromLink,
+        GEO_SOURCE.MAPS_LINK,
+        GEO_PRECISION.EXACT,
+        options.apply,
+      );
+      rows.push({
+        ...base,
+        source: GEO_SOURCE.MAPS_LINK,
+        outcome,
+        precision: GEO_PRECISION.EXACT,
+        lat: fromLink.lat,
+        lng: fromLink.lng,
+      });
+      continue;
+    }
+    // Un link que cae fuera de la zona no se usa: se intenta por dirección.
     if (fromLink) {
-      if (!isInsideArea(fromLink, area)) {
-        rows.push({
-          ...base,
-          source: GEO_SOURCE.MAPS_LINK,
-          outcome: 'OUT_OF_AREA',
-          precision: '',
-          lat: fromLink.lat,
-          lng: fromLink.lng,
-        });
-      } else {
-        const outcome = await save(
-          prisma,
-          candidate.person_id,
-          fromLink,
-          GEO_SOURCE.MAPS_LINK,
-          GEO_PRECISION.EXACT,
-          options.apply,
-        );
-        rows.push({
-          ...base,
-          source: GEO_SOURCE.MAPS_LINK,
-          outcome,
-          precision: GEO_PRECISION.EXACT,
-          lat: fromLink.lat,
-          lng: fromLink.lng,
-        });
-        continue;
-      }
+      base.detail = `link de Maps fuera de la zona (${fromLink.lat}, ${fromLink.lng})`;
     }
 
     // 2) Geocodificación de la dirección.
@@ -218,6 +215,10 @@ export async function runGeocodeBatch(
         lng: result.point?.lng ?? '',
       });
       continue;
+    }
+    if (result.status === 'OK' && !candidate.locality?.trim()) {
+      result.precision = GEO_PRECISION.APPROXIMATE;
+      base.detail = [base.detail, NO_LOCALITY_NOTE].filter(Boolean).join('; ');
     }
     if (result.status !== 'OK' || !result.point || !result.precision) {
       rows.push({

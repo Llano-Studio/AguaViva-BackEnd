@@ -61,6 +61,14 @@ async function main() {
         locality: {
           select: { name: true, province: { select: { name: true } } },
         },
+        // Si el cliente no tiene localidad, se toma la de su zona.
+        zone: {
+          select: {
+            locality: {
+              select: { name: true, province: { select: { name: true } } },
+            },
+          },
+        },
       },
     });
     console.log(
@@ -78,8 +86,8 @@ async function main() {
       persons.map((p) => ({
         person_id: p.person_id,
         address: p.address,
-        locality: p.locality?.name ?? null,
-        province: p.locality?.province?.name ?? null,
+        locality: (p.locality ?? p.zone?.locality)?.name ?? null,
+        province: (p.locality ?? p.zone?.locality)?.province?.name ?? null,
       })),
       {
         apply,
