@@ -22,7 +22,8 @@
     "db:restore": "bash scripts/db-restore.sh",
     "db:reset-and-seed": "bash scripts/db-reset.sh",
     "migrate:deploy": "npx prisma migrate deploy",
-    "db:seed": "npx prisma db seed"
+    "db:seed": "npx prisma db seed",
+    "seed:demo-choferes": "ts-node --transpile-only prisma/seed-demo-choferes.ts"
   },
   "dependencies": {
     "@nestjs/cache-manager": "^3.0.1",
