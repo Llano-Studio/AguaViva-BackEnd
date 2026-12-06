@@ -58,6 +58,54 @@ describe('GoogleGeocoder', () => {
     expect((await geocoder.geocode('x')).precision).toBe('APPROXIMATE');
   });
 
+  it('una coincidencia parcial con la misma calle y altura se acepta', async () => {
+    const { geocoder } = geocoderWith(
+      result({ lat: -27.45, lng: -58.98 }, 'RANGE_INTERPOLATED', {
+        partial_match: true,
+        address_components: [
+          { long_name: '1500', types: ['street_number'] },
+          { long_name: 'Avenida Sarmiento', types: ['route'] },
+        ],
+      }),
+    );
+    expect(
+      (
+        await geocoder.geocode(
+          'Av. Sarmiento 1500, Resistencia, Chaco, Argentina',
+        )
+      ).precision,
+    ).toBe('INTERPOLATED');
+  });
+
+  it('una coincidencia parcial con otra altura u otra calle sigue aproximada', async () => {
+    const otherNumber = geocoderWith(
+      result({ lat: -27.45, lng: -58.98 }, 'ROOFTOP', {
+        partial_match: true,
+        address_components: [
+          { long_name: '1450', types: ['street_number'] },
+          { long_name: 'Avenida Sarmiento', types: ['route'] },
+        ],
+      }),
+    );
+    expect(
+      (await otherNumber.geocoder.geocode('Av. Sarmiento 1500, Resistencia'))
+        .precision,
+    ).toBe('APPROXIMATE');
+    const otherStreet = geocoderWith(
+      result({ lat: -27.45, lng: -58.98 }, 'ROOFTOP', {
+        partial_match: true,
+        address_components: [
+          { long_name: '1500', types: ['street_number'] },
+          { long_name: 'Avenida Alberdi', types: ['route'] },
+        ],
+      }),
+    );
+    expect(
+      (await otherStreet.geocoder.geocode('Av. Sarmiento 1500, Resistencia'))
+        .precision,
+    ).toBe('APPROXIMATE');
+  });
+
   it('descarta un resultado fuera de la zona', async () => {
     const { geocoder } = geocoderWith(
       result({ lat: -34.6, lng: -58.38 }, 'ROOFTOP'),
