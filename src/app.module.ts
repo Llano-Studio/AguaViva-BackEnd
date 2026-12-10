@@ -30,6 +30,7 @@ import { CyclePaymentsModule } from './cycle-payments/cycle-payments.module';
 import { CommonModule } from './common/common.module';
 import { ComodatoModule } from './comodato/comodato.module';
 import { AuditModule } from './audit/audit.module';
+import { ExportsModule } from './exports/exports.module';
 import { ServicesModule } from './common/services/services.module';
 import { DatabaseConnectionService } from './common/services/database-connection.service';
 import { AppController } from './app.controller';
@@ -73,6 +74,7 @@ import { CustomerAccountsModule } from './customer-accounts/customer-accounts.mo
     CyclePaymentsModule,
     ComodatoModule,
     AuditModule,
+    ExportsModule,
     PortalModule,
     CustomerAccountsModule,
     CacheModule.register({
