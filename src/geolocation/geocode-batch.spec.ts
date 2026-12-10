@@ -248,6 +248,69 @@ describe('runGeocodeBatch', () => {
     expect(never).not.toHaveBeenCalled();
   });
 
+  it('con la opción, guarda como aproximado el centro de la misma calle', async () => {
+    const sameStreet: GeocodeResult = {
+      status: 'OK',
+      point: { lat: -27.45, lng: -58.98 },
+      precision: 'APPROXIMATE',
+      street_match: true,
+    };
+    const a = setup([sameStreet]);
+    const { rows } = await runGeocodeBatch(
+      a.prisma,
+      a.geocoder,
+      area,
+      [candidate()],
+      { ...opts, includeApproximateSameStreet: true },
+    );
+    expect(rows[0]).toMatchObject({
+      outcome: 'SAVED',
+      precision: 'APPROXIMATE',
+    });
+    expect(rows[0].detail).toContain('centro de la calle');
+    const [saved] = a.updateMany.mock.calls[0] as [
+      { data: Record<string, unknown> },
+    ];
+    expect(saved.data).toMatchObject({ geo_precision: 'APPROXIMATE' });
+  });
+
+  it('nunca guarda una calle distinta ni un cliente sin localidad', async () => {
+    const otherStreet = setup([
+      {
+        status: 'OK',
+        point: { lat: -27.45, lng: -58.98 },
+        precision: 'APPROXIMATE',
+        street_match: false,
+      },
+    ]);
+    const r1 = await runGeocodeBatch(
+      otherStreet.prisma,
+      otherStreet.geocoder,
+      area,
+      [candidate()],
+      { ...opts, includeApproximateSameStreet: true },
+    );
+    expect(r1.rows[0].outcome).toBe('APPROXIMATE_SKIPPED');
+
+    const noLocality = setup([
+      {
+        status: 'OK',
+        point: { lat: -27.45, lng: -58.98 },
+        precision: 'EXACT',
+        street_match: true,
+      },
+    ]);
+    const r2 = await runGeocodeBatch(
+      noLocality.prisma,
+      noLocality.geocoder,
+      area,
+      [candidate({ locality: null, province: null })],
+      { ...opts, includeApproximateSameStreet: true },
+    );
+    expect(r2.rows[0].outcome).toBe('APPROXIMATE_SKIPPED');
+    expect(noLocality.updateMany).not.toHaveBeenCalled();
+  });
+
   it('en modo prueba no guarda nada', async () => {
     const { prisma, updateMany, geocoder } = setup([
       { status: 'OK', point: { lat: -27.45, lng: -58.98 }, precision: 'EXACT' },
