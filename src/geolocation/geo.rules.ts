@@ -134,3 +134,41 @@ export function navigationUrl(point: GeoPoint): string {
 export function roundCoordinate(value: number): number {
   return Math.round(value * 1e7) / 1e7;
 }
+
+/** Direcciones que no se resuelven por cruce de calles. */
+const NOT_A_STREET_ADDRESS =
+  /\b(mz|mza|manzana|casa|monoblock|torre|dpto|depto|piso|lote|parcela|pc|chacra|b°|bº|barrio|villa)\b/i;
+
+/**
+ * Esquina: "Salta y Bahía Blanca", "Salta esq. Bahía Blanca". No aplica si hay
+ * una altura (dos o más dígitos), manzana o barrio: ahí la esquina es ambigua.
+ */
+export function parseCorner(
+  address: string | null | undefined,
+): [string, string] | null {
+  const text = address?.trim() ?? '';
+  if (!text || NOT_A_STREET_ADDRESS.test(text) || /\d{2,}/.test(text)) {
+    return null;
+  }
+  if (/(^|\s)(e\/|entre)(\s|$)/i.test(text)) return null;
+  const parts = text.split(/\s+(?:y|esq\.?|esquina(?:\s+con)?)\s+/i);
+  if (parts.length !== 2) return null;
+  const [a, b] = parts.map((part) => part.replace(/[.,;]+$/, '').trim());
+  return a && b ? [a, b] : null;
+}
+
+/** Entre calles: "Salta e/ Bahía Blanca y Junín" o "Salta entre ... y ...". */
+export function parseBetween(
+  address: string | null | undefined,
+): { street: string; from: string; to: string } | null {
+  const text = address?.trim() ?? '';
+  if (!text || NOT_A_STREET_ADDRESS.test(text)) return null;
+  const match = text.match(/^(.+?)\s+(?:e\/|entre)\s+(.+?)\s+y\s+(.+)$/i);
+  if (!match) return null;
+  const [street, from, to] = match.slice(1).map((part) => part.trim());
+  return street && from && to ? { street, from, to } : null;
+}
+
+export function midpoint(a: GeoPoint, b: GeoPoint): GeoPoint {
+  return { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+}
