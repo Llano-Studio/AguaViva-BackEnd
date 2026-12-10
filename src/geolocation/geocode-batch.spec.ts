@@ -140,6 +140,114 @@ describe('runGeocodeBatch', () => {
     expect(updateMany).not.toHaveBeenCalled();
   });
 
+  it('una esquina se ubica en el cruce y se guarda interpolada', async () => {
+    const { prisma, updateMany, geocoder } = setup();
+    const geocodeIntersection = jest
+      .fn<Promise<GeocodeResult>, [string, string, string]>()
+      .mockResolvedValue({
+        status: 'OK',
+        point: { lat: -27.46, lng: -58.99 },
+        precision: 'INTERPOLATED',
+        formatted_address: 'Salta & Bahía Blanca',
+      });
+    const { rows } = await runGeocodeBatch(
+      prisma,
+      { ...geocoder, geocodeIntersection },
+      area,
+      [candidate({ address: 'Salta y Bahía Blanca' })],
+      opts,
+    );
+    expect(geocodeIntersection).toHaveBeenCalledWith(
+      'Salta',
+      'Bahía Blanca',
+      'Resistencia, Chaco, Argentina',
+    );
+    expect(geocoder.geocode).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({
+      outcome: 'SAVED',
+      precision: 'INTERPOLATED',
+      detail: 'esquina',
+    });
+    const [saved] = updateMany.mock.calls[0] as [
+      { data: Record<string, unknown> },
+    ];
+    expect(saved.data).toMatchObject({
+      geo_source: 'GOOGLE_GEOCODING',
+      geo_precision: 'INTERPOLATED',
+    });
+  });
+
+  it('entre calles usa el medio de la cuadra', async () => {
+    const { prisma, geocoder } = setup();
+    const geocodeIntersection = jest
+      .fn<Promise<GeocodeResult>, [string, string, string]>()
+      .mockResolvedValueOnce({
+        status: 'OK',
+        point: { lat: -27.46, lng: -58.99 },
+        precision: 'INTERPOLATED',
+      })
+      .mockResolvedValueOnce({
+        status: 'OK',
+        point: { lat: -27.47, lng: -58.98 },
+        precision: 'INTERPOLATED',
+      });
+    const { rows } = await runGeocodeBatch(
+      prisma,
+      { ...geocoder, geocodeIntersection },
+      area,
+      [candidate({ address: 'Salta e/ Junín y French' })],
+      opts,
+    );
+    expect(rows[0]).toMatchObject({ outcome: 'SAVED', detail: 'entre calles' });
+    expect(rows[0].lat).toBeCloseTo(-27.465, 6);
+    expect(rows[0].lng).toBeCloseTo(-58.985, 6);
+  });
+
+  it('si no encuentra el cruce sigue por la dirección; sin localidad no busca cruces', async () => {
+    const a = setup([
+      {
+        status: 'OK',
+        point: { lat: -27.45, lng: -58.98 },
+        precision: 'APPROXIMATE',
+      },
+    ]);
+    const notFound = jest
+      .fn<Promise<GeocodeResult>, [string, string, string]>()
+      .mockResolvedValue({ status: 'NOT_FOUND' });
+    const r1 = await runGeocodeBatch(
+      a.prisma,
+      { ...a.geocoder, geocodeIntersection: notFound },
+      area,
+      [candidate({ address: 'Salta y Bahía Blanca' })],
+      opts,
+    );
+    expect(a.geocoder.geocode).toHaveBeenCalled();
+    expect(r1.rows[0].outcome).toBe('APPROXIMATE_SKIPPED');
+
+    const b = setup([
+      {
+        status: 'OK',
+        point: { lat: -27.45, lng: -58.98 },
+        precision: 'APPROXIMATE',
+      },
+    ]);
+    const never = jest.fn<Promise<GeocodeResult>, [string, string, string]>();
+    await runGeocodeBatch(
+      b.prisma,
+      { ...b.geocoder, geocodeIntersection: never },
+      area,
+      [
+        candidate({
+          address: 'Salta y Bahía Blanca',
+          locality: null,
+          province: null,
+        }),
+      ],
+      opts,
+    );
+    expect(never).not.toHaveBeenCalled();
+  });
+
   it('en modo prueba no guarda nada', async () => {
     const { prisma, updateMany, geocoder } = setup([
       { status: 'OK', point: { lat: -27.45, lng: -58.98 }, precision: 'EXACT' },

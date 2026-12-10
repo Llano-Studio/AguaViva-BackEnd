@@ -133,6 +133,52 @@ describe('GoogleGeocoder', () => {
     });
   });
 
+  it('ubica un cruce de calles solo si Google responde que es una intersección', async () => {
+    const corner = geocoderWith({
+      status: 'OK',
+      results: [
+        {
+          formatted_address: 'Salta & Bahía Blanca, Resistencia',
+          types: ['intersection'],
+          geometry: {
+            location: { lat: -27.46, lng: -58.99 },
+            location_type: 'GEOMETRIC_CENTER',
+          },
+        },
+      ],
+    });
+    const ok = await corner.geocoder.geocodeIntersection(
+      'Salta',
+      'Bahía Blanca',
+      'Resistencia, Chaco, Argentina',
+    );
+    expect(ok).toMatchObject({
+      status: 'OK',
+      precision: 'INTERPOLATED',
+      point: { lat: -27.46, lng: -58.99 },
+    });
+    expect(
+      new URL(corner.fetchMock.mock.calls[0][0]).searchParams.get('address'),
+    ).toBe('Salta & Bahía Blanca, Resistencia, Chaco, Argentina');
+
+    const street = geocoderWith({
+      status: 'OK',
+      results: [
+        {
+          types: ['route'],
+          geometry: {
+            location: { lat: -27.46, lng: -58.99 },
+            location_type: 'GEOMETRIC_CENTER',
+          },
+        },
+      ],
+    });
+    expect(
+      (await street.geocoder.geocodeIntersection('Salta', 'X', 'Resistencia'))
+        .status,
+    ).toBe('NOT_FOUND');
+  });
+
   it('traduce el tipo de ubicación a precisión', () => {
     expect(toPrecision('ROOFTOP')).toBe('EXACT');
     expect(toPrecision('RANGE_INTERPOLATED')).toBe('INTERPOLATED');

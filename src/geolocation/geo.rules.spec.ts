@@ -1,5 +1,8 @@
 import {
   GEO_PRECISION,
+  midpoint,
+  parseBetween,
+  parseCorner,
   GEO_SOURCE,
   isInsideArea,
   isShortMapsLink,
@@ -89,5 +92,49 @@ describe('geo.rules', () => {
     expect(navigationUrl({ lat: -27.45, lng: -58.98 })).toBe(
       'https://www.google.com/maps/dir/?api=1&destination=-27.45,-58.98',
     );
+  });
+});
+
+describe('esquinas y entre calles', () => {
+  it.each([
+    ['Salta y Bahía Blanca', ['Salta', 'Bahía Blanca']],
+    ['Salta esq. Bahía Blanca', ['Salta', 'Bahía Blanca']],
+    [
+      'Av. Las Heras esquina con Juan B. Justo',
+      ['Av. Las Heras', 'Juan B. Justo'],
+    ],
+  ])('reconoce la esquina en "%s"', (address, expected) => {
+    expect(parseCorner(address)).toEqual(expected);
+  });
+
+  it.each([
+    'Juan Domingo Perón 210',
+    'Perón 210 y Salta',
+    'B° Golf Club Mz 5 Casa 3',
+    'Salta e/ Junín y French',
+    'Salta',
+    '',
+  ])('no toma como esquina "%s"', (address) => {
+    expect(parseCorner(address)).toBeNull();
+  });
+
+  it('reconoce "entre calles"', () => {
+    expect(parseBetween('Salta e/ Junín y French')).toEqual({
+      street: 'Salta',
+      from: 'Junín',
+      to: 'French',
+    });
+    expect(parseBetween('Salta entre Junín y French')).toEqual({
+      street: 'Salta',
+      from: 'Junín',
+      to: 'French',
+    });
+    expect(parseBetween('Salta y Junín')).toBeNull();
+  });
+
+  it('calcula el punto medio', () => {
+    expect(
+      midpoint({ lat: -27.4, lng: -58.9 }, { lat: -27.5, lng: -59.0 }),
+    ).toEqual({ lat: -27.45, lng: -58.95 });
   });
 });

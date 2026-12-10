@@ -8,6 +8,9 @@ import {
   extractUrl,
   isInsideArea,
   isShortMapsLink,
+  midpoint,
+  parseBetween,
+  parseCorner,
   parseCoordinatesFromText,
   roundCoordinate,
 } from './geo.rules';
@@ -56,6 +59,12 @@ export interface BatchOptions {
 
 export interface Geocoder {
   geocode(address: string): Promise<GeocodeResult>;
+  /** Cruce de dos calles; si el geocodificador no lo soporta, se omite. */
+  geocodeIntersection?(
+    streetA: string,
+    streetB: string,
+    context: string,
+  ): Promise<GeocodeResult>;
 }
 
 type RedirectFetch = (
@@ -180,6 +189,36 @@ export async function runGeocodeBatch(
       });
       continue;
     }
+    // 2.a) Esquina o entre calles: se ubica el cruce (requiere localidad,
+    // porque el mismo cruce puede existir en Resistencia y en Corrientes).
+    const byCorner = await locateByCorners(geocoder, candidate);
+    if (byCorner && 'abort' in byCorner) {
+      log(byCorner.abort);
+      return { rows, aborted: byCorner.abort };
+    }
+    if (byCorner && 'point' in byCorner) {
+      const outcome = await save(
+        prisma,
+        candidate.person_id,
+        byCorner.point,
+        GEO_SOURCE.GOOGLE_GEOCODING,
+        GEO_PRECISION.INTERPOLATED,
+        options.apply,
+      );
+      rows.push({
+        ...base,
+        source: GEO_SOURCE.GOOGLE_GEOCODING,
+        outcome,
+        precision: GEO_PRECISION.INTERPOLATED,
+        lat: byCorner.point.lat,
+        lng: byCorner.point.lng,
+        formatted_address: byCorner.formatted_address,
+        detail: byCorner.kind,
+      });
+      if (options.delayMs > 0) await sleep(options.delayMs);
+      continue;
+    }
+
     const result = await geocoder.geocode(query);
     if (index < candidates.length - 1 && options.delayMs > 0) {
       await sleep(options.delayMs);
@@ -267,6 +306,63 @@ export async function runGeocodeBatch(
       log(`${index + 1}/${candidates.length} procesados`);
   }
   return { rows, aborted: null };
+}
+
+/**
+ * "A y B" → el cruce. "A e/ B y C" → el medio de la cuadra entre los dos
+ * cruces. Devuelve null si no aplica o Google no encontró el cruce.
+ */
+async function locateByCorners(
+  geocoder: Geocoder,
+  candidate: GeocodeCandidate,
+): Promise<
+  | { point: GeoPoint; kind: string; formatted_address: string }
+  | { abort: string }
+  | null
+> {
+  if (!geocoder.geocodeIntersection || !candidate.locality?.trim()) return null;
+  const context = buildQuery({ ...candidate, address: null });
+  const fail = (r: GeocodeResult) =>
+    r.status === 'QUOTA_EXCEEDED' || r.status === 'DENIED'
+      ? { abort: `Google respondió ${r.status}: ${r.detail ?? ''}`.trim() }
+      : null;
+
+  const corner = parseCorner(candidate.address);
+  if (corner) {
+    const r = await geocoder.geocodeIntersection(corner[0], corner[1], context);
+    if (fail(r)) return fail(r);
+    return r.status === 'OK' && r.point
+      ? {
+          point: r.point,
+          kind: 'esquina',
+          formatted_address: r.formatted_address ?? '',
+        }
+      : null;
+  }
+
+  const between = parseBetween(candidate.address);
+  if (between) {
+    const a = await geocoder.geocodeIntersection(
+      between.street,
+      between.from,
+      context,
+    );
+    if (fail(a)) return fail(a);
+    const b = await geocoder.geocodeIntersection(
+      between.street,
+      between.to,
+      context,
+    );
+    if (fail(b)) return fail(b);
+    if (a.status === 'OK' && a.point && b.status === 'OK' && b.point) {
+      return {
+        point: midpoint(a.point, b.point),
+        kind: 'entre calles',
+        formatted_address: `${a.formatted_address ?? ''} / ${b.formatted_address ?? ''}`,
+      };
+    }
+  }
+  return null;
 }
 
 async function pointFromLocationText(

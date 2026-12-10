@@ -33,6 +33,7 @@ interface GoogleResponse {
   results?: Array<{
     formatted_address?: string;
     partial_match?: boolean;
+    types?: string[];
     address_components?: Array<{ long_name: string; types: string[] }>;
     geometry?: {
       location?: { lat: number; lng: number };
@@ -55,7 +56,10 @@ export class GoogleGeocoder {
     if (!apiKey) throw new Error('Falta GOOGLE_GEOCODING_API_KEY');
   }
 
-  async geocode(address: string): Promise<GeocodeResult> {
+  /** Consulta a Google; un error de red o de cuota vuelve como resultado. */
+  private async request(
+    address: string,
+  ): Promise<{ body: GoogleResponse } | { failure: GeocodeResult }> {
     const params = new URLSearchParams({
       address,
       components: 'country:AR',
@@ -73,26 +77,40 @@ export class GoogleGeocoder {
       body = (await response.json()) as GoogleResponse;
     } catch (error) {
       return {
-        status: 'ERROR',
-        detail: error instanceof Error ? error.message : String(error),
+        failure: {
+          status: 'ERROR',
+          detail: error instanceof Error ? error.message : String(error),
+        },
       };
     }
 
-    if (body.status === 'ZERO_RESULTS') return { status: 'NOT_FOUND' };
+    if (body.status === 'ZERO_RESULTS') {
+      return { failure: { status: 'NOT_FOUND' } };
+    }
     if (
       body.status === 'OVER_QUERY_LIMIT' ||
       body.status === 'OVER_DAILY_LIMIT'
     ) {
-      return { status: 'QUOTA_EXCEEDED', detail: body.error_message };
+      return {
+        failure: { status: 'QUOTA_EXCEEDED', detail: body.error_message },
+      };
     }
     if (body.status === 'REQUEST_DENIED') {
-      return { status: 'DENIED', detail: body.error_message };
+      return { failure: { status: 'DENIED', detail: body.error_message } };
     }
     if (body.status !== 'OK' || !body.results?.length) {
-      return { status: 'ERROR', detail: body.error_message ?? body.status };
+      return {
+        failure: { status: 'ERROR', detail: body.error_message ?? body.status },
+      };
     }
+    return { body };
+  }
 
-    const best = body.results[0];
+  async geocode(address: string): Promise<GeocodeResult> {
+    const response = await this.request(address);
+    if ('failure' in response) return response.failure;
+
+    const best = response.body.results[0];
     const location = best.geometry?.location;
     if (!location) return { status: 'NOT_FOUND' };
     const point = { lat: location.lat, lng: location.lng };
@@ -111,6 +129,42 @@ export class GoogleGeocoder {
         best.partial_match && !matchesStreetAndNumber(address, best)
           ? GEO_PRECISION.APPROXIMATE
           : toPrecision(best.geometry?.location_type),
+      formatted_address: best.formatted_address,
+    };
+  }
+
+  /**
+   * Cruce de dos calles ("Salta & Bahía Blanca, Resistencia, Chaco").
+   * Solo vale si Google responde que encontró una intersección y cae en la
+   * zona; queda INTERPOLATED (el cliente está en una de las cuatro esquinas).
+   */
+  async geocodeIntersection(
+    streetA: string,
+    streetB: string,
+    context: string,
+  ): Promise<GeocodeResult> {
+    const response = await this.request(
+      [`${streetA} & ${streetB}`, context].filter(Boolean).join(', '),
+    );
+    if ('failure' in response) return response.failure;
+
+    const best = response.body.results[0];
+    const location = best.geometry?.location;
+    if (!location || !best.types?.includes('intersection')) {
+      return { status: 'NOT_FOUND', detail: 'Google no encontró el cruce' };
+    }
+    const point = { lat: location.lat, lng: location.lng };
+    if (!isInsideArea(point, this.area)) {
+      return {
+        status: 'OUT_OF_AREA',
+        point,
+        formatted_address: best.formatted_address,
+      };
+    }
+    return {
+      status: 'OK',
+      point,
+      precision: GEO_PRECISION.INTERPOLATED,
       formatted_address: best.formatted_address,
     };
   }
