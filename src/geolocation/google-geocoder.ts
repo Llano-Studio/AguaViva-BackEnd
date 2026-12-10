@@ -20,6 +20,8 @@ export interface GeocodeResult {
   precision?: GeoPrecision;
   formatted_address?: string;
   detail?: string;
+  /** Google devolvió la misma calle que se pidió (con o sin la altura). */
+  street_match?: boolean;
 }
 
 type FetchLike = (
@@ -130,6 +132,7 @@ export class GoogleGeocoder {
           ? GEO_PRECISION.APPROXIMATE
           : toPrecision(best.geometry?.location_type),
       formatted_address: best.formatted_address,
+      street_match: matchesStreet(address, best),
     };
   }
 
@@ -218,10 +221,28 @@ export function matchesStreetAndNumber(
   const component = (type: string) =>
     components.find((c) => c.types.includes(type))?.long_name ?? '';
   const resultNumber = component('street_number').trim();
-  const route = normalize(component('route'));
-  if (!queryNumber || !resultNumber || queryNumber !== resultNumber || !route) {
+  if (!queryNumber || !resultNumber || queryNumber !== resultNumber) {
     return false;
   }
+  return matchesStreet(query, result);
+}
+
+/**
+ * Google devolvió la misma calle que se pidió, aunque no la altura: todas las
+ * palabras que identifican la calle aparecen en la calle del resultado.
+ */
+export function matchesStreet(
+  query: string,
+  result: {
+    address_components?: Array<{ long_name: string; types: string[] }>;
+  },
+): boolean {
+  const street = normalize(query.split(',')[0] ?? '');
+  const route = normalize(
+    result.address_components?.find((c) => c.types.includes('route'))
+      ?.long_name ?? '',
+  );
+  if (!route) return false;
   const words = street
     .replace(/\b\d{1,5}\b/g, ' ')
     .split(/[\s.]+/)

@@ -8,7 +8,8 @@
  *
  * Uso (dentro del contenedor del backend):
  *   node dist/src/scripts/geocode-customers.js [--apply] [--limit N]
- *        [--include-approximate] [--retry-approximate] [--report ruta.csv]
+ *        [--include-approximate] [--include-approximate-same-street]
+ *        [--retry-approximate] [--report ruta.csv]
  * Necesita GOOGLE_GEOCODING_API_KEY en el entorno.
  */
 import { writeFileSync } from 'fs';
@@ -92,6 +93,7 @@ async function main() {
       {
         apply,
         includeApproximate: flag('--include-approximate'),
+        includeApproximateSameStreet: flag('--include-approximate-same-street'),
         delayMs: 100,
       },
       { log: (m) => console.log(m) },

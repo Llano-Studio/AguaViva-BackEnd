@@ -54,6 +54,11 @@ export interface BatchRow {
 export interface BatchOptions {
   apply: boolean;
   includeApproximate: boolean;
+  /**
+   * Guardar como aproximado el punto de Google cuando encontró la misma calle
+   * pero no la altura (el centro de la calle). Requiere localidad.
+   */
+  includeApproximateSameStreet?: boolean;
   delayMs: number;
 }
 
@@ -271,9 +276,20 @@ export async function runGeocodeBatch(
       });
       continue;
     }
+    const keepSameStreet =
+      result.precision === GEO_PRECISION.APPROXIMATE &&
+      !!options.includeApproximateSameStreet &&
+      !!result.street_match &&
+      !!candidate.locality?.trim();
+    if (keepSameStreet) {
+      base.detail = [base.detail, 'centro de la calle (aproximado)']
+        .filter(Boolean)
+        .join('; ');
+    }
     if (
       result.precision === GEO_PRECISION.APPROXIMATE &&
-      !options.includeApproximate
+      !options.includeApproximate &&
+      !keepSameStreet
     ) {
       rows.push({
         ...base,

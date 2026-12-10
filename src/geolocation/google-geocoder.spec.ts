@@ -179,6 +179,34 @@ describe('GoogleGeocoder', () => {
     ).toBe('NOT_FOUND');
   });
 
+  it('informa si Google devolvió la misma calle aunque no tenga la altura', async () => {
+    const same = geocoderWith(
+      result({ lat: -27.45, lng: -58.98 }, 'GEOMETRIC_CENTER', {
+        types: ['route'],
+        address_components: [
+          { long_name: 'Avenida Juan Domingo Perón', types: ['route'] },
+        ],
+      }),
+    );
+    expect(
+      await same.geocoder.geocode('Juan Domingo Perón 210, Resistencia'),
+    ).toMatchObject({
+      precision: 'APPROXIMATE',
+      street_match: true,
+    });
+    const other = geocoderWith(
+      result({ lat: -27.45, lng: -58.98 }, 'GEOMETRIC_CENTER', {
+        address_components: [
+          { long_name: 'Avenida Sarmiento', types: ['route'] },
+        ],
+      }),
+    );
+    expect(
+      (await other.geocoder.geocode('Juan Domingo Perón 210, Resistencia'))
+        .street_match,
+    ).toBe(false);
+  });
+
   it('traduce el tipo de ubicación a precisión', () => {
     expect(toPrecision('ROOFTOP')).toBe('EXACT');
     expect(toPrecision('RANGE_INTERPOLATED')).toBe('INTERPOLATED');
